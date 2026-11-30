@@ -17,10 +17,12 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
-from studentsim.core.llm import LLMClient, Message, open_client
+from studentsim.baselines import AzureOpenAIClient
+from studentsim.core.llm import Message
 from studentsim.data.math.problems import clean_text
 from studentsim.data.math.rosters import choose_students, count_free_text
 from studentsim.data.math.splits import answer_keys
@@ -57,31 +59,36 @@ Claimed correct answer: {answer}
 Verify."""
 
 
+_VERDICT = re.compile(r"VERDICT:\s*(\w+)")
+
+
 def parse_verdict(reply: str) -> str:
     """``AGREE`` when the model accepts the key, anything else rejects it."""
-    for line in (reply or "").splitlines():
-        if line.strip().upper().startswith("VERDICT:"):
-            return line.split(":", 1)[1].strip().upper()
-    return "UNPARSED"
+    match = _VERDICT.search((reply or "").strip())
+    return match.group(1).upper() if match else "UNPARSED"
 
 
 def audit(
-    client: LLMClient,
+    client: AzureOpenAIClient,
     bodies: dict[str, str],
     keys: dict[str, str],
 ) -> dict[str, str]:
-    """One verdict per problem, in the order the problems are given."""
+    """One verdict per problem, in the order the problems are given.
+
+    Each problem is checked once with the service's default sampling and no
+    cap on the reply. A request the service refuses or never answers comes
+    back without a verdict, which rejects the key.
+    """
     verdicts: dict[str, str] = {}
     for i, (problem_id, body) in enumerate(bodies.items(), 1):
-        reply = client.complete(
+        reply = client.chat_completion(
             [
                 Message("system", SYSTEM_PROMPT),
                 Message("user", USER_PROMPT.format(problem=body, answer=keys[problem_id])),
             ],
-            max_tokens=400,
-            temperature=0.0,
+            temperature=None,
         )
-        verdicts[problem_id] = parse_verdict(reply.text)
+        verdicts[problem_id] = parse_verdict(reply)
         if i % 100 == 0:
             print(f"  {i:,}/{len(bodies):,}")
     return verdicts
@@ -115,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
                 bodies[problem] = clean_text(row.get("Problem Body") or "")
 
     print(f"Auditing {len(bodies):,} answer keys with {args.model} ...")
-    verdicts = audit(open_client(args.model), bodies, keys)
+    verdicts = audit(AzureOpenAIClient(deployment=args.model), bodies, keys)
 
     rejected = sorted(int(p) for p, verdict in verdicts.items() if verdict != "AGREE")
     args.out.parent.mkdir(parents=True, exist_ok=True)

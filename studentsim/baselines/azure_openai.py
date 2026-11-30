@@ -174,8 +174,8 @@ class AzureOpenAIClient(LLMClient):
         self,
         messages: Sequence[Message],
         *,
-        max_tokens: int,
-        temperature: float = 0.0,
+        max_tokens: int | None = None,
+        temperature: float | None = 0.0,
         top_logprobs: int | None = None,
         return_raw: bool = False,
         max_retries: int = MAX_RETRIES,
@@ -188,15 +188,19 @@ class AzureOpenAIClient(LLMClient):
         two seconds, each costing one of ``max_retries`` attempts. A bad
         request or a content-filter refusal returns :data:`ERROR_RESPONSE`
         at once, and so does running out of attempts. A reply with no content
-        fails on ``strip`` and is retried like any other failure.
+        fails on ``strip`` and is retried like any other failure. A
+        ``max_tokens`` or ``temperature`` left as ``None`` is not sent, so the
+        service default applies.
         """
         rate_limit, bad_request, timeout = _sdk_errors()
         kwargs: dict[str, Any] = {
             "model": self._deployment,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
-            self._cap(): max_tokens,
-            "temperature": temperature,
         }
+        if max_tokens is not None:
+            kwargs[self._cap()] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         if top_logprobs is not None:
             kwargs["logprobs"] = True
             kwargs["top_logprobs"] = top_logprobs
