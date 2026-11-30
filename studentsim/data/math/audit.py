@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -94,12 +95,60 @@ def audit(
     return verdicts
 
 
+def fingerprint(row: dict[str, str]) -> str:
+    """A problem's fingerprint: SHA-256 over its id, body and key as the CSV has them.
+
+    Each field is prefixed with its length in bytes, so the fingerprint can
+    only be matched by someone holding the problem itself.
+    """
+    digest = hashlib.sha256()
+    for field in ("problem_id", "Problem Body", "Fill-in Answers"):
+        value = (row.get(field) or "").encode("utf-8")
+        digest.update(len(value).to_bytes(8, "big"))
+        digest.update(value)
+    return digest.hexdigest()
+
+
+def resolve(problems_csv: Path, fingerprints: set[str]) -> list[int]:
+    """The ids of the problems in ``problems_csv`` whose fingerprints are listed."""
+    found: set[int] = set()
+    matched: set[str] = set()
+    with open(problems_csv, encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            mark = fingerprint(row)
+            if mark in fingerprints:
+                found.add(int(row["problem_id"]))
+                matched.add(mark)
+    unmatched = len(fingerprints - matched)
+    if unmatched:
+        raise SystemExit(
+            f"{unmatched:,} of {len(fingerprints):,} listed problems are not in "
+            f"{problems_csv} as listed; this copy of the dataset differs from the "
+            "one the list was made from"
+        )
+    return sorted(found)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m studentsim.data.math.audit")
     parser.add_argument("--raw", type=Path, default=Path("data/math/raw"))
     parser.add_argument("--out", type=Path, default=Path("data/math/audit_excluded.json"))
     parser.add_argument("--model", default="gpt-4o", help="the model that checks the keys")
+    parser.add_argument(
+        "--fingerprints",
+        type=Path,
+        help="write the list of the problems with these fingerprints instead of "
+        "running the audit (data/math/audit_excluded.sha256 holds the released one)",
+    )
     args = parser.parse_args(argv)
+
+    if args.fingerprints:
+        listed = {line.strip() for line in args.fingerprints.read_text().splitlines() if line.strip()}
+        rejected = resolve(args.raw / "Problems.csv", listed)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(rejected))
+        print(f"  {len(rejected):,} problems -> {args.out}")
+        return 0
 
     interactions = args.raw / "Interactions.csv"
     keys = answer_keys(args.raw / "Problems.csv")
