@@ -44,9 +44,6 @@ from studentsim.data.math.guidance import (
     format_past_errors,
 )
 
-#: Room for a tutor turn or a student's reasoning.
-MAX_TOKENS = 600
-
 #: Where the build step writes the single-turn part of each training stage.
 STAGE1_SINGLE = "stage1_st.jsonl"
 STAGE2_SINGLE = "stage2_st"
@@ -55,8 +52,8 @@ STAGE2_SINGLE = "stage2_st"
 def _ask(client, system: str, user: str) -> str:
     reply = client.complete(
         [Message("system", system), Message("user", user)],
-        max_tokens=MAX_TOKENS,
-        temperature=0.0,
+        max_tokens=None,
+        temperature=None,
     )
     return reply.text.strip()
 

@@ -143,17 +143,20 @@ class AzureOpenAIClient(LLMClient):
         self,
         messages: Sequence[Message],
         *,
-        max_tokens: int,
-        temperature: float = 0.0,
+        max_tokens: int | None,
+        temperature: float | None = 0.0,
         top_p: float = 1.0,
         top_logprobs: int | None = None,
     ) -> LLMResponse:
         kwargs: dict[str, Any] = {
             "model": self._deployment,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
-            self._cap(): max_tokens,
-            "temperature": temperature,
         }
+        # A cap or temperature left as None is not sent, so the service default applies.
+        if max_tokens is not None:
+            kwargs[self._cap()] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         # The service default is 1.0, so it is sent only when it differs.
         if top_p != 1.0:
             kwargs["top_p"] = top_p

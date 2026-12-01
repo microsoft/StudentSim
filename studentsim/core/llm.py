@@ -62,8 +62,8 @@ class LLMClient(Protocol):
         self,
         messages: Sequence[Message],
         *,
-        max_tokens: int,
-        temperature: float = 0.0,
+        max_tokens: int | None,
+        temperature: float | None = 0.0,
         top_p: float = 1.0,
         top_logprobs: int | None = None,
     ) -> LLMResponse:
@@ -74,9 +74,11 @@ class LLMClient(Protocol):
         messages
             The full conversation; the first turn may be ``system``.
         max_tokens
-            Token budget for the assistant's reply.
+            Token budget for the assistant's reply; ``None`` leaves the
+            provider's default.
         temperature, top_p
-            Sampling parameters; ``temperature=0.0`` means greedy.
+            Sampling parameters; ``temperature=0.0`` means greedy and ``None``
+            leaves the provider's default.
         top_logprobs
             If set, request that many top-k logprobs on the first generated token.
             Used by :class:`studentsim.domains.math.fidelity.MathFidelity` for the
