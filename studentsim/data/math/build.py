@@ -5,7 +5,12 @@ itself, so two builds of the same extract give identical record sets.
 A student's hashed identifier seeds their draws and is then replaced by a
 positional name, so nothing in the output identifies anyone.
 
-    python -m studentsim.data.math.build --exclude data/math/audit_excluded.json --seed 65
+    python -m studentsim.data.math.build --seed 65
+
+The problems the answer audit rejected are left out. By default they are the
+ones listed by fingerprint in ``data/math/audit_excluded.sha256``, found in the
+extract by :func:`studentsim.data.math.audit.resolve`; ``--exclude`` takes the
+result of running the audit yourself instead.
 
 Every record is multiple choice: the prompt lists four options, drawn from what
 other students wrote on the same problem, and the answer is a letter. A problem
@@ -41,6 +46,7 @@ import sys
 from pathlib import Path
 
 from studentsim.core.seeds import DATA_SAMPLER_SEED
+from studentsim.data.math.audit import resolve
 from studentsim.data.math.choices import (
     append_choices,
     build_choices,
@@ -67,6 +73,9 @@ csv.field_size_limit(sys.maxsize)
 
 #: The tutor styles, in the order every per-style loop runs.
 MODES = ("error_remediation", "socratic", "conceptual")
+
+#: The released audit list, as fingerprints of the rejected problems.
+RELEASED_AUDIT = Path("data/math/audit_excluded.sha256")
 
 #: Seeds the per-student order of the multi-turn pools and the held-out draw.
 SPLIT_SEED = 42
@@ -198,8 +207,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--exclude",
         type=Path,
-        help="JSON list of problem ids the answer audit rejected. "
-        "Run studentsim.data.math.audit to produce it.",
+        help="JSON list of problem ids from running studentsim.data.math.audit "
+        "yourself, used in place of the released list.",
+    )
+    parser.add_argument(
+        "--fingerprints",
+        type=Path,
+        default=RELEASED_AUDIT,
+        help="Fingerprints of the problems the audit rejected, used when "
+        "--exclude is not given.",
     )
     parser.add_argument(
         "--no-audit",
@@ -224,23 +240,29 @@ def main(argv: list[str] | None = None) -> int:
     # answers that are not the right ones, and it does so silently: the build
     # succeeds and the corpus looks fine.
     rejected: set[str] = set()
-    if args.exclude and args.exclude.is_file():
+    if args.exclude:
+        if not args.exclude.is_file():
+            raise SystemExit(f"no audit result at {args.exclude}")
         rejected = {str(pid) for pid in json.loads(args.exclude.read_text())}
         print(f"Excluding {len(rejected):,} problems the audit rejected")
     elif args.no_audit:
         print("Building with no audit: every answer key is taken as correct")
     else:
-        missing = f"no audit result at {args.exclude}" if args.exclude else "no audit result given"
-        raise SystemExit(
-            f"{missing}. Some answer keys in the source are wrong, so a build "
-            "that skips this step scores students against answers that are not "
-            "the right ones.\n"
-            "Produce one with:\n"
-            "  python -m studentsim.data.math.audit "
-            f"--raw {args.raw} --out data/math/audit_excluded.json\n"
-            "then pass it with --exclude, or pass --no-audit to build anyway. "
-            "See data/math/raw/README.md for what the audit does and what it costs."
-        )
+        if not args.fingerprints.is_file():
+            raise SystemExit(
+                f"no audit list at {args.fingerprints}. Some answer keys in the "
+                "source are wrong, so a build that skips this step scores students "
+                "against answers that are not the right ones. Run from the "
+                "repository root, pass --exclude with the result of "
+                "studentsim.data.math.audit, or pass --no-audit to build anyway."
+            )
+        listed = {
+            line.strip()
+            for line in args.fingerprints.read_text().splitlines()
+            if line.strip()
+        }
+        rejected = {str(pid) for pid in resolve(problems_csv, listed)}
+        print(f"Excluding {len(rejected):,} problems the audit rejected")
 
     print("Choosing students ...")
     free_text = free_text_problems(problems_csv)

@@ -14,24 +14,18 @@ data/math/raw/Skills.csv
 
 ## Then build
 
-Two steps call a language model, so configure credentials for your provider first.
-
-Some answer keys in the release are wrong, through arithmetic slips and through problems whose figure was lost when the text was extracted, leaving a question that cannot be answered from what remains. The first step has a model solve each problem on its own and marks the keys it disputes, so that no student is scored against an answer that is not the right one. Run it once and reuse the result.
+Some answer keys in the release are wrong, through arithmetic slips and through problems whose figure was lost when the text was extracted, leaving a question that cannot be answered from what remains. A model solved each problem on its own and the problems whose keys it disputed are left out, so that no student is scored against an answer that is not the right one. `data/math/audit_excluded.sha256` lists them by fingerprint, and the build finds them in your extract:
 
 ```bash
-python -m studentsim.data.math.audit \
-    --raw data/math/raw --out data/math/audit_excluded.json
-
-python -m studentsim.data.math.build \
-    --raw data/math/raw --out data/math --exclude data/math/audit_excluded.json
+python -m studentsim.data.math.build --raw data/math/raw --out data/math
 ```
 
-The build refuses to run without an audit list rather than quietly treating every key as correct. `--no-audit` builds anyway if that is what you want; the resulting corpus differs from the one the released configs assume.
+To check the keys again yourself, run `python -m studentsim.data.math.audit` and pass its output with `--exclude`. `--no-audit` builds with every key taken as correct; the resulting corpus differs from the one the released configs assume.
 
-The second step writes the guidance the tutor gives:
+The next step calls a language model, so configure credentials for your provider first. It writes the guidance the tutor gives:
 
 ```bash
 python -m studentsim.data.math.generate
 ```
 
-This step exists because the source corpus is licensed to the user rather than redistributable, so neither the source records nor anything derived from them can be shipped here. When it finishes, the generated records follow the StudentSimEval protocol for the same problem, the same student answer, and the same correct answer, but with tutor guidance written by the model. The wording therefore differs from run to run.
+This step exists because the source corpus is licensed to the user rather than redistributable, so nothing that carries their content can be shipped here. When it finishes, the generated records follow the StudentSimEval protocol for the same problem, the same student answer, and the same correct answer, but with tutor guidance written by the model. The wording therefore differs from run to run.

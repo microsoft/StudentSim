@@ -152,7 +152,6 @@ class AzureOpenAIClient(LLMClient):
             "model": self._deployment,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
         }
-        # A cap or temperature left as None is not sent, so the service default applies.
         if max_tokens is not None:
             kwargs[self._cap()] = max_tokens
         if temperature is not None:

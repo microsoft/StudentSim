@@ -6,8 +6,11 @@ answered from what remains. A model solves each problem on its own and the
 records whose key it disputes are dropped, so that no student is scored against
 an answer that is not the right one.
 
-This step calls a language model, so it needs credentials and it costs money.
-Run it once and keep the result.
+The build leaves out the problems this audit rejected for the released
+datasets, listed by fingerprint in ``data/math/audit_excluded.sha256``, so it
+needs no run of its own. Running it again calls a language model, so it needs
+credentials and it costs money, and the list it gives can differ from the
+released one:
 
     python -m studentsim.data.math.audit --raw data/math/raw --out data/math/audit_excluded.json
 """
@@ -74,12 +77,7 @@ def audit(
     bodies: dict[str, str],
     keys: dict[str, str],
 ) -> dict[str, str]:
-    """One verdict per problem, in the order the problems are given.
-
-    Each problem is checked once with the service's default sampling and no
-    cap on the reply. A request the service refuses or never answers comes
-    back without a verdict, which rejects the key.
-    """
+    """One verdict per problem, in the order the problems are given."""
     verdicts: dict[str, str] = {}
     for i, (problem_id, body) in enumerate(bodies.items(), 1):
         reply = client.chat_completion(
